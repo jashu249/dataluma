@@ -80,8 +80,31 @@ const CFG = {
 let GAME_W = 480, GAME_H = 320;               // passt sich dem Bildschirm an
 const TILE = 16;
 const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
-ctx.imageSmoothingEnabled = false;
+/* Zwei Ebenen: Die WELT wird mit eigener Kamera-Nähe gezeichnet, die BEDIENUNG
+   (Menüs, Dialoge, Knöpfe) behält ihre Größe. Beide landen am Ende von draw()
+   ganzzahlig vergrößert auf dem sichtbaren Canvas. "ctx" zeigt immer auf die
+   Ebene, in die gerade gezeichnet wird. */
+const bildCtx = canvas.getContext('2d');
+const uiEbene = document.createElement('canvas'), weltEbene = document.createElement('canvas');
+uiEbene.width = weltEbene.width = 480; uiEbene.height = weltEbene.height = 320;
+const uiCtx = uiEbene.getContext('2d'), weltCtx = weltEbene.getContext('2d');
+let ctx = uiCtx;
+let UI_W = 480, UI_H = 320, WELT_W = 480, WELT_H = 320;   // Größe der beiden Ebenen
+let UI_FAKTOR = 1, WELT_FAKTOR = 1;                       // Gerätepixel je Spielpixel
+let inWelt = false;                                       // zeichnen wir gerade die Welt?
+// Kamera-Nähe: ungefähr so viele Spielpixel Welt sieht man auf der kurzen Seite.
+// Zum Vergleichen: ...?kamera=weit | mittel | nah an die Adresse hängen.
+const KAMERA = { weit:320, mittel:240, nah:200 };
+const kameraWahl = (()=>{ const m=/[?&]kamera=(\w+)/.exec(location.search); return m && KAMERA[m[1]] ? m[1] : 'nah'; })();
+// Kamera im Rahmen halten; ist die Karte schmaler als das Bild, sitzt sie mittig
+function kameraGrenze(v, max){ return max < 0 ? Math.round(max/2) : clamp(v, 0, max); }
+function weltBeginnen(){ inWelt=true;  ctx=weltCtx; GAME_W=WELT_W; GAME_H=WELT_H; }
+function weltBeenden(){  inWelt=false; ctx=uiCtx;   GAME_W=UI_W;   GAME_H=UI_H; }
+function ebenenZeigen(mitWelt){
+  bildCtx.imageSmoothingEnabled = false;
+  if(mitWelt) bildCtx.drawImage(weltEbene, 0,0, WELT_W*WELT_FAKTOR, WELT_H*WELT_FAKTOR);
+  bildCtx.drawImage(uiEbene, 0,0, UI_W*UI_FAKTOR, UI_H*UI_FAKTOR);
+}
 const nameInput = document.getElementById('nameInput');
 const friendInput = document.getElementById('friendInput');
 let SCALE = 1;
@@ -3037,8 +3060,8 @@ function drawStageObject(o){
 }
 
 function drawStage(){
-  camX=clamp(Math.round(player.x-GAME_W/2), 0, STAGE.W*TILE-GAME_W);
-  camY=clamp(Math.round(player.y-GAME_H/2-10), 0, STAGE.H*TILE-GAME_H);
+  camX=kameraGrenze(Math.round(player.x-GAME_W/2), STAGE.W*TILE-GAME_W);
+  camY=kameraGrenze(Math.round(player.y-GAME_H/2-10), STAGE.H*TILE-GAME_H);
   ctx.save();
   ctx.translate(-camX,-camY);
   ctx.drawImage(bodenBild(stageGround),0,0);
@@ -3719,8 +3742,8 @@ function drawEingObject(o){
   }
 }
 function drawEingang(){
-  camX=clamp(Math.round(player.x-GAME_W/2), 0, EING.W*TILE-GAME_W);
-  camY=clamp(Math.round(player.y-GAME_H/2-10), 0, EING.H*TILE-GAME_H);
+  camX=kameraGrenze(Math.round(player.x-GAME_W/2), EING.W*TILE-GAME_W);
+  camY=kameraGrenze(Math.round(player.y-GAME_H/2-10), EING.H*TILE-GAME_H);
   ctx.save(); ctx.translate(-camX,-camY);
   ctx.drawImage(bodenBild(eingGround),0,0);
   const list=[];
@@ -3918,8 +3941,8 @@ function leaveOwnStage(){
   });
 }
 function drawOwnStage(){
-  camX=clamp(Math.round(player.x-GAME_W/2), 0, OWNSTAGE.W*TILE-GAME_W);
-  camY=clamp(Math.round(player.y-GAME_H/2-10), 0, OWNSTAGE.H*TILE-GAME_H);
+  camX=kameraGrenze(Math.round(player.x-GAME_W/2), OWNSTAGE.W*TILE-GAME_W);
+  camY=kameraGrenze(Math.round(player.y-GAME_H/2-10), OWNSTAGE.H*TILE-GAME_H);
   ctx.save(); ctx.translate(-camX,-camY);
   ctx.drawImage(bodenBild(ownstageGround),0,0);
   // Im Baumodus ein leichtes Gitter zeigen, damit klar ist, wo platziert wird
@@ -4101,8 +4124,8 @@ function drawWStageObject(o){
   }
 }
 function drawWaldStageScene(){
-  camX=clamp(Math.round(player.x-GAME_W/2), 0, WSTAGE.W*TILE-GAME_W);
-  camY=clamp(Math.round(player.y-GAME_H/2-10), 0, WSTAGE.H*TILE-GAME_H);
+  camX=kameraGrenze(Math.round(player.x-GAME_W/2), WSTAGE.W*TILE-GAME_W);
+  camY=kameraGrenze(Math.round(player.y-GAME_H/2-10), WSTAGE.H*TILE-GAME_H);
   ctx.save(); ctx.translate(-camX,-camY);
   ctx.drawImage(bodenBild(wstageGround),0,0);
   const list=[];
@@ -4213,8 +4236,8 @@ function drawWaldObject(o){
   }
 }
 function drawWald(){
-  camX=clamp(Math.round(player.x-GAME_W/2), 0, WALD.W*TILE-GAME_W);
-  camY=clamp(Math.round(player.y-GAME_H/2-10), 0, WALD.H*TILE-GAME_H);
+  camX=kameraGrenze(Math.round(player.x-GAME_W/2), WALD.W*TILE-GAME_W);
+  camY=kameraGrenze(Math.round(player.y-GAME_H/2-10), WALD.H*TILE-GAME_H);
   ctx.save();
   ctx.translate(-camX,-camY);
   ctx.drawImage(bodenBild(waldGround),0,0);
@@ -5007,8 +5030,8 @@ function drawFoodObject(o){
   }
 }
 function drawFood(){
-  camX=clamp(Math.round(player.x-GAME_W/2), 0, FOOD.W*TILE-GAME_W);
-  camY=clamp(Math.round(player.y-GAME_H/2-10), 0, FOOD.H*TILE-GAME_H);
+  camX=kameraGrenze(Math.round(player.x-GAME_W/2), FOOD.W*TILE-GAME_W);
+  camY=kameraGrenze(Math.round(player.y-GAME_H/2-10), FOOD.H*TILE-GAME_H);
   ctx.save();
   ctx.translate(-camX,-camY);
   ctx.drawImage(bodenBild(foodGround),0,0);
@@ -5990,12 +6013,15 @@ function timetableTalk(){
   const wartenMin = gigZeit - jetzt;
   const tagName = WOCHENTAGE[(g.tag-1)%7];
   const kopf = 'ALS NÄCHSTES\n'+g.name+' – '+g.ort+'\n'+tagName+', '+g.stunde+':00 Uhr';
-  if(wartenMin > 60*6){
+  // Ab Tag 3 gibt es tagsüber noch nichts zu tun, was Zeit vergehen lässt:
+  // Dann darf man auch lange vorher hingehen, solange es derselbe Tag ist.
+  const heuteFrei = state.clock.day>=3 && g.tag===state.clock.day;
+  if(wartenMin > 60*6 && !heuteFrei){
     startDialog(lin([{ who:'sys', name:'Timetable',
       text: kopf+'\n\nDas ist noch weit hin. Bis dahin ist genug zu tun.' }]), {breakable:true});
     return;
   }
-  startDialog(lin([{ who:'sys', name:'Timetable', text: kopf+'\n\nHingehen?', choices:[
+  startDialog(lin([{ who:'sys', name:'Timetable', text: kopf+(wartenMin > 60*6 ? '\n\nBis dahin treiben lassen und hingehen?' : '\n\nHingehen?'), choices:[
     { t:'Hingehen', next:'gigBesuch', fx(){ gigBesuchen(g, wartenMin); } },
     { t:'Später', next:null }
   ]}]), {breakable:true});
@@ -6568,7 +6594,7 @@ function hubChoices(){
   return c;
 }
 DIALOGS.qWho = { who:'harvey',
-  text:'Ich bin Harvey! Und du bist hier auf dem Campingplatz des Festivals. Heute ist Donnerstag, kurz nach 14 Uhr. Der Aufbau läuft gerade erst an.',
+  text:'Ich bin Harvey! Und du bist hier auf dem Campingplatz des Festivals. Heute ist Dienstag, kurz nach 14 Uhr. Der Aufbau läuft gerade erst an.',
   onEnter(){ state.flags.askedWho=true; }, next:'qhub' };
 DIALOGS.qGlasses = { who:'harvey',
   text:"Ho ho... 'aufgegabelt' trifft es ganz gut. Gestern Abend haben wir dich völlig durch den Wind am Wegesrand gefunden und mit ins Camp genommen. Du hast die ganze Zeit einen Namen vor dich hin gemurmelt... 'Stella'? So ähnlich jedenfalls.",
@@ -6683,7 +6709,7 @@ DIALOGS.stellaBuild1 = { who:'friend', text:'Aber sag mal... weißt du eigentlic
 DIALOGS.stellaBuild2 = { who:'friend', text:'Heute beginnt die heiße Phase vom Buildup. Und du bist Buildup-Lead auf der Mainstage.', next:'stellaBuild3' };
 DIALOGS.stellaBuild3 = { who:'friend', text:'Du solltest seit heute früh da sein.', next:'stellaBuild4' };
 DIALOGS.stellaBuild4 = { who:'player', text:'...oh.', next:'stellaBuild5' };
-DIALOGS.stellaBuild5 = { who:'friend', text:'Geh hin. Der Weg nach Norden, durchs Tor. Und rede mit denen, bevor sie mit dir reden.',
+DIALOGS.stellaBuild5 = { who:'friend', text:'Geh hin. Durch den Foodcourt, über den Plaza und dann nach Norden. Und rede mit denen, bevor sie mit dir reden.',
   onEnter(){
     if(!state.journal.missions.some(m=>m.key==='stage')){
       state.journal.missions.push({key:'stage', done:false});
@@ -7246,8 +7272,7 @@ DIALOGS.chairFix2 = { who:'sys', name:'',
   text:'Du biegst das Bein zurück und klebst den Riss ab. Der Stuhl steht wieder.',
   onEnter(){
     state.flags.chairFixed = true;
-    const tape = getItem('tape');
-    if(tape){ tape.n--; if(tape.n<=0) removeItem(tape); }
+    // Das Tape bleibt in der Tasche: Am Kabelkanal braucht man es noch einmal
     addSympathy('momo',5); addSympathy('kip',1);
     const m = state.journal.missions.find(m=>m.key==='chair');
     if(m) m.done = true;
@@ -7256,7 +7281,8 @@ DIALOGS.chairFix2 = { who:'sys', name:'',
   },
   next:'chairFix3' };
 DIALOGS.chairFix3 = { who:'momo', text:'...Du hast das echt gemacht.', next:'chairFix4' };
-DIALOGS.chairFix4 = { who:'momo', text:'Okay. Okay! Dann fangen wir nochmal von vorne an. Ich bin Momo.', next:'chairFix5' };
+DIALOGS.chairFix4 = { who:'momo', text:'Okay. Okay! Dann fangen wir nochmal von vorne an. Ich bin Momo.',
+  get next(){ return state.journal.missions.some(m=>m.key==='find' && m.done) ? null : 'chairFix5'; } };
 DIALOGS.chairFix5 = { who:'momo', text:'Und falls du deine Freundin suchst — die mit den gelben Haaren war heute früh hier und hat nach dir gefragt. Sie ist Richtung Osten.',
   onEnter(){ state.journal.memories.push('Momo hat deine Freundin heute früh gesehen: Richtung Osten.'); },
   next:null };
@@ -7485,13 +7511,19 @@ DIALOGS.roccoPass1 = { who:'rocco', text:'Bändchen. Gut.',
   onEnter(){
     state.flags.backstageOpen = true;
     alleKachelSperrenBauen();        // Backstage-Tor ist jetzt offen
-    const r = stageNpcs.find(n=>n.id==='rocco');
-    if(r) r.x = 10*TILE - 14;          // tritt zur Seite
+    roccoHinstellen();
     state.journal.memories.push('Rocco hat den Backstage-Bereich aufgemacht.');
   },
   next:'roccoPass2' };
 DIALOGS.roccoPass2 = { who:'rocco', text:'Geh rein. Aber kein Blitzlicht und nichts anfassen.', next:null };
 
+// Rocco steht vor dem Tor – oder daneben, sobald man durchdarf
+function roccoHinstellen(){
+  const r = stageNpcs.find(n=>n.id==='rocco');
+  if(!r) return;
+  if(r.torX===undefined) r.torX = r.x;
+  r.x = state.flags.backstageOpen ? 10*TILE - 14 : r.torX;
+}
 function roccoTalk(){
   const s = state.sympathy.find(s=>s.id==='rocco');
   if(s && s.name==='???') registriereKontakt('rocco','Rocco');
@@ -9832,6 +9864,8 @@ function loadGame(s){
     player.facing = s.player.facing || 'down';
     player.pal = playerPal();
     state.inv = Array.isArray(s.inv) ? s.inv : [];
+    // Früher war das Panzertape nach Momos Stuhl weg – alten Ständen zurückgeben
+    if(s.flags && s.flags.chairFixed && !getItem('tape')) giveItem('tape',1);
     state.wearingGlasses = !!s.wearingGlasses;
     state.ashtray = clamp(s.ashtray|0, 0, CFG.ASH_CAPACITY);
     // Sympathie auf Startwerte zurücksetzen, damit nichts aus der
@@ -9847,6 +9881,7 @@ function loadGame(s){
       }
     }
     if(s.friendName) setFriend(s.friendName);
+    else if(s.flags && s.flags.introDone) setFriend('Stella');   // alte Stände aus dem Testlauf
     // Flags komplett ersetzen (nicht mischen!), sonst schleppt man
     // erledigte Missionen aus der letzten Runde mit
     for(const k of Object.keys(state.flags)) delete state.flags[k];
@@ -9895,6 +9930,9 @@ function loadGame(s){
       : { raucht:'manchmal', antworten:[] };   // alte Spielstände: rauchte "manchmal", keine Vorlieben bekannt
     state.bauModus = false;
     ownStageNeuAufbauen();
+    // Geöffnete Hindernisse und Backstage-Tor gelten auch nach dem Laden
+    alleKachelSperrenBauen();
+    roccoHinstellen();
     // Eine halb gedrehte Zigarette nimmt man nicht mit in den geladenen Stand
     state.smoke = { phase:'none', t:0 };
     state.fade = 0; state.fadeDir = 0;
@@ -10165,7 +10203,7 @@ function zeichneAcidWelle(){
   const tf = tripFactor();
   if(tf<=0) return;
   sctx.clearRect(0,0,GAME_W,GAME_H);
-  sctx.drawImage(canvas,0,0);
+  sctx.drawImage(ctx.canvas,0,0);
   ctx.fillStyle='#241f2e'; ctx.fillRect(0,0,GAME_W,GAME_H);
   if(typeof ctx.filter==='string')
     ctx.filter='hue-rotate('+(Math.sin(state.time*0.35)*CFG.TRIP_HUE_DEG*tf).toFixed(1)+'deg)';
@@ -10324,8 +10362,9 @@ function drawRasterOverlay(){
   ctx.fillStyle='#fdf3dc'; ctx.fillText(txt, 11, GAME_H-14);
 }
 function drawHUD(){
+  if(!state.cutscene) drawRasterOverlay();   // gehört noch zur Welt
+  if(inWelt) weltBeenden();                  // ab hier nur noch Bedienung
   if(state.cutscene) return;
-  drawRasterOverlay();
   drawClock();
   hudBar(8,10,64,6,state.energy/100,'#e8944a','ENERGIE');
   hudBar(8,24,64,6,state.social/100,'#5f9bd9','SOZIAL');
@@ -10349,13 +10388,13 @@ function drawHUD(){
   });
   // Taschenlampe, sobald du eine hast
   if(getItem('lamp')){
-    hudButton(GAME_W-26, 82, ICONS.lamp, 'Lampe', 'F', state.flashlight, ()=>{
+    hudButton(GAME_W-26, 120, ICONS.lamp, 'Lampe', 'F', state.flashlight, ()=>{
       if(!state.dialog && !state.cutscene) toggleLamp();
     });
   }
   // Fahrrad, sobald du eins hast
   if(state.flags.bikeTaken){
-    hudButton(GAME_W-26, 120, ICONS.bike, 'Rad', 'R', state.onBike, ()=>{
+    hudButton(GAME_W-26, getItem('lamp') ? 158 : 120, ICONS.bike, 'Rad', 'R', state.onBike, ()=>{
       if(!state.dialog && !state.cutscene) toggleBike();
     });
   }
@@ -10422,15 +10461,17 @@ function drawDialog(){
     d.choiceCount=ch.length;
     ctx.font='9px monospace';
     let mw=0; for(const c of ch) mw=Math.max(mw,ctx.measureText(c.t).width);
-    const cw=mw+28, chH=ch.length*14+10;
+    // Am Handy bekommen die Antworten so viel Höhe, dass der Daumen trifft
+    const zeile = touchUI ? clamp(Math.floor((by-34)/ch.length), 14, 32) : 14;
+    const cw=mw+(touchUI?40:28), chH=ch.length*zeile+10;
     const cx=GAME_W-10-cw, cy=by-chH-6;
     panel(cx,cy,cw,chH);
     for(let i=0;i<ch.length;i++){
-      const ly=cy+6+i*14;
+      const ly=cy+5+i*zeile+Math.round((zeile-9)/2);
       if(i===d.choiceIdx){ ctx.fillStyle='#c9602f'; ctx.fillText('>',cx+7,ly); }
       ctx.fillStyle = i===d.choiceIdx ? '#3b2f2f' : '#8a7a5e';
       ctx.fillText(ch[i].t, cx+17, ly);
-      region(cx,ly-2,cw,14, ((idx)=>()=>{ d.choiceIdx=idx; advanceDialog(); })(i));
+      region(cx,cy+5+i*zeile,cw,zeile, ((idx)=>()=>{ d.choiceIdx=idx; advanceDialog(); })(i));
     }
   } else {
     d.choiceCount=0;
@@ -11011,8 +11052,10 @@ function drawCreation(){
   button(L.ox+L.ow-16-bW, L.oy+L.oh-32, bW, 22, "Los geht's!", confirmCreation);
   // Kleiner Testlauf-Knopf: Charakterwahl und Fragebogen komplett überspringen
   ctx.font='8px monospace'; ctx.fillStyle='#7a6a50';
-  ctx.fillText('Testlauf:', GAME_W-80, 10);
-  button(GAME_W-80, 20, 72, 18, 'Überspringen', ueberspringen);
+  if(TESTMODUS){      // nur für uns: ...?test an die Adresse hängen
+    ctx.fillText('Testlauf:', GAME_W-80, 10);
+    button(GAME_W-80, 20, 72, 18, 'Überspringen', ueberspringen);
+  }
 }
 
 /* --- HTML-Eingabefelder positionieren --- */
@@ -11052,7 +11095,9 @@ function confirmCreation(){
 }
 // Testlauf-Knopf: Charakterwahl und Fragebogen komplett überspringen,
 // landet direkt im Spiel, so als wäre Harveys Dialog schon durchgelaufen.
+const TESTMODUS = /[?&]test\b/.test(location.search);
 function ueberspringen(){
+  if(!state.friendName) setFriend('Stella');   // sonst hieße es später "Finde null"
   hideNameInput();
   state.playerName = 'Alex';
   state.fragebogen = { raucht:'manchmal', antworten:[] };
@@ -11101,15 +11146,21 @@ function fitCanvas(){
   gw = Math.min(gw, 960);
   gh = Math.min(gh, 720);
   const geaendert = (gw !== GAME_W || gh !== GAME_H);
-  GAME_W = gw; GAME_H = gh;
+  UI_W = gw; UI_H = gh; UI_FAKTOR = f;
+  weltBeenden();
+  // Kamera: eigener ganzzahliger Faktor. Aufrunden, damit kein Rand frei bleibt.
+  WELT_FAKTOR = clamp(Math.round(Math.min(devW, devH) / KAMERA[kameraWahl]), 1, 16);
+  WELT_W = Math.ceil(gw*f / WELT_FAKTOR); WELT_H = Math.ceil(gh*f / WELT_FAKTOR);
   SCALE = f / dpr;                       // Größe in CSS-Pixeln pro Spielpixel
-  canvas.width = GAME_W; canvas.height = GAME_H;
+  canvas.width = gw*f; canvas.height = gh*f;
+  uiEbene.width = gw;       uiEbene.height = gh;
+  weltEbene.width = WELT_W; weltEbene.height = WELT_H;
+  scratch.width = lightBuf.width = WELT_W; scratch.height = lightBuf.height = WELT_H;
+  uiCtx.imageSmoothingEnabled = weltCtx.imageSmoothingEnabled = false;
   canvas.style.width  = Math.round(GAME_W*SCALE)+'px';
   canvas.style.height = Math.round(GAME_H*SCALE)+'px';
   ctx.imageSmoothingEnabled = false;
   if(geaendert){
-    scratch.width = GAME_W;  scratch.height = GAME_H;
-    lightBuf.width = GAME_W; lightBuf.height = GAME_H;
     layoutTouchControls();
   }
   if(geaendert && GAME_H > GAME_W*1.25 && !hochkantGewarnt){
@@ -11508,6 +11559,12 @@ function beendeDjSession(){
   state.dj = null;
   startDialog(lin([{ who:'sys', name:'', text: text+' ('+d.treffer.perfekt+'x perfekt, '+d.treffer.gut+'x gut, '+d.treffer.verpasst+'x verpasst)' }]), {breakable:true});
 }
+// Knopf zum Aufhören: groß genug für den Daumen, unten in der Mitte
+function djAbbruchKnopf(){ return { x:Math.round(UI_W/2)-45, y:UI_H-38, w:90, h:32 }; }
+function djAbbruchGetroffen(x,y){
+  const b = djAbbruchKnopf();
+  return x>=b.x && x<b.x+b.w && y>=b.y && y<b.y+b.h;
+}
 function drawDj(){
   ctx.fillStyle='#0d0a14'; ctx.fillRect(0,0,GAME_W,GAME_H);
   ctx.textAlign='left';   // vorsichtshalber zurücksetzen, falls ein voriger Bildschirm es geändert hat
@@ -11531,9 +11588,11 @@ function drawDj(){
   ctx.beginPath(); ctx.arc(GAME_W/2, GAME_H/2-10, 30, 0, Math.PI*2);
   ctx.strokeStyle='#e8c46a'; ctx.lineWidth=2; ctx.stroke();
   ctx.font='bold 10px monospace'; ctx.fillStyle='#e8c46a'; ctx.textAlign='center';
-  ctx.fillText('E im Takt drücken', GAME_W/2, GAME_H/2+40);
-  ctx.font='8px monospace'; ctx.fillStyle='#7a6a50';
-  ctx.fillText('Esc zum Abbrechen', GAME_W/2, GAME_H-16);
+  ctx.fillText(touchUI ? 'Tipp im Takt!' : 'E im Takt drücken', GAME_W/2, GAME_H/2+40);
+  const ab = djAbbruchKnopf();
+  ctx.fillStyle='#3b3547'; ctx.fillRect(ab.x,ab.y,ab.w,ab.h);
+  ctx.font='9px monospace'; ctx.fillStyle='#fdf3dc';
+  ctx.fillText(touchUI ? 'Aufhören' : 'Aufhören (Esc)', GAME_W/2, ab.y+11);
   if(d.anzeigeT>0 && d.letzteWertung){
     const txt = d.letzteWertung==='perfekt' ? 'PERFEKT!' : d.letzteWertung==='gut' ? 'gut' : 'verpasst';
     ctx.fillStyle = d.letzteWertung==='perfekt' ? '#5f9b4e' : d.letzteWertung==='gut' ? '#c9a03f' : '#c9402f';
@@ -11543,6 +11602,31 @@ function drawDj(){
   ctx.textAlign='left';
 }
 
+// High-Zustand: Zeit läuft nur beim aktiven Spielen ab
+function highUpdate(dt){
+  if(state.high.t>0){
+    state.high.t -= dt;
+    // Glitzer-Partikel schweben um die Figur
+    state.high.spark = (state.high.spark||0) - dt;
+    if(state.high.spark<=0 && highFactor()>0.3){
+      state.high.spark = 0.22;
+      particles.push({ x:player.x+(Math.random()*60-30), y:player.y-(Math.random()*22),
+        vx:(Math.random()-0.5)*4, vy:-5-Math.random()*6, life:2.2,
+        col:pick(['rgba(255,214,140,0.7)','rgba(255,170,190,0.6)','rgba(170,220,255,0.6)','rgba(200,255,180,0.6)']),
+        size:1+Math.floor(Math.random()*2) });
+    }
+    if(state.high.t<=0){
+      state.high.t=0;
+      if(state.trip.t<=0) trail.length=0;
+      toast('Langsam wird dein Kopf wieder klar.');
+      // Phase 2: Kobi geht es inzwischen gar nicht gut
+      if(state.flags.kobiJointDone && !state.flags.kobiCalmed){
+        state.flags.kobiBadTrip = true;
+        toast('Irgendwas sagt dir: Schau mal nach Kobi.');
+      }
+    }
+  }
+}
 function update(dt){
   state.time+=dt;
   updateToasts(dt);
@@ -11622,6 +11706,7 @@ function update(dt){
     if(state.zeitSprung.t<=0) state.zeitSprung = null;
   }
   if(state.excuseCool>0) state.excuseCool -= dt;
+  highUpdate(dt);      // läuft an jedem Ort ab, nicht nur auf dem Campingplatz
   // Im Zelt läuft nur das Nötige: laufen, Gegenstände, Statuswerte
   if(state.scene==='tent'){
     playerUpdate(dt);
@@ -11757,30 +11842,6 @@ function update(dt){
     return;
   }
   playerUpdate(dt);
-  // High-Zustand: Zeit läuft nur beim aktiven Spielen ab
-  if(state.high.t>0){
-    state.high.t -= dt;
-    // Glitzer-Partikel schweben um die Figur
-    state.high.spark = (state.high.spark||0) - dt;
-    if(state.high.spark<=0 && highFactor()>0.3){
-      state.high.spark = 0.22;
-      particles.push({ x:player.x+(Math.random()*60-30), y:player.y-(Math.random()*22),
-        vx:(Math.random()-0.5)*4, vy:-5-Math.random()*6, life:2.2,
-        col:pick(['rgba(255,214,140,0.7)','rgba(255,170,190,0.6)','rgba(170,220,255,0.6)','rgba(200,255,180,0.6)']),
-        size:1+Math.floor(Math.random()*2) });
-    }
-    if(state.high.t<=0){
-      state.high.t=0;
-      if(state.trip.t<=0) trail.length=0;
-      toast('Langsam wird dein Kopf wieder klar.');
-      // Phase 2: Kobi geht es inzwischen gar nicht gut
-      if(state.flags.kobiJointDone && !state.flags.kobiCalmed){
-        state.flags.kobiBadTrip = true;
-        toast('Irgendwas sagt dir: Schau mal nach Kobi.');
-      }
-    }
-  }
-
   tripAnimalsUpdate(dt);
   // Nachzieheffekt: Positionen der letzten Momente merken
   if((highFactor()>0 || tripFactor()>0) && player.moving){
@@ -11846,6 +11907,15 @@ function drawFade(){
 }
 
 function draw(){
+  weltBeenden();
+  const spielt = !['title','create','fragebogen','dj'].includes(state.mode);
+  uiCtx.clearRect(0,0,UI_W,UI_H);
+  if(spielt) weltBeginnen();
+  zeichneBild();
+  weltBeenden();
+  ebenenZeigen(spielt);
+}
+function zeichneBild(){
   // Kurzer Rückfall in den alten Grafikstil, solange der Glitch blitzt
   retroStil = state.trip.glitch > 0 && tripFactor() > 0.25;
   uiRegions.length=0;
@@ -11861,8 +11931,8 @@ function draw(){
   if(state.scene==='waldstage'){ drawWaldStageScene(); return; }
   if(state.scene==='ownstage'){ drawOwnStage(); return; }
   if(state.scene==='eingang'){ drawEingang(); return; }
-  camX=clamp(Math.round(player.x-GAME_W/2), 0, MAPW*TILE-GAME_W);
-  camY=clamp(Math.round(player.y-GAME_H/2-10), 0, MAPH*TILE-GAME_H);
+  camX=kameraGrenze(Math.round(player.x-GAME_W/2), MAPW*TILE-GAME_W);
+  camY=kameraGrenze(Math.round(player.y-GAME_H/2-10), MAPH*TILE-GAME_H);
   const hf = highFactor();
   const tf = tripFactor();
   const camF = Math.max(hf, tf);
@@ -11965,8 +12035,8 @@ function draw(){
       ctx.fillStyle='hsla('+state.trip.glitchHue.toFixed(0)+',90%,65%,'+(0.16*tf).toFixed(3)+')';
       ctx.fillRect(0,0,GAME_W,GAME_H);
       const gy=(state.trip.glitchHue*1.7)%(GAME_H-40);
-      ctx.drawImage(canvas, 0,gy,GAME_W,10, 6,gy,GAME_W,10);
-      ctx.drawImage(canvas, 0,gy+22,GAME_W,8, -5,gy+22,GAME_W,8);
+      ctx.drawImage(ctx.canvas, 0,gy,GAME_W,10, 6,gy,GAME_W,10);
+      ctx.drawImage(ctx.canvas, 0,gy+22,GAME_W,8, -5,gy+22,GAME_W,8);
     }
   }
   // Intro-Überblendung liegt über allem (nur während der Cutscene aktiv)
@@ -11983,7 +12053,8 @@ function draw(){
   drawFade();
   if(state.helpTimer>0 && !state.dialog && !state.menu){
     ctx.font='8px monospace'; ctx.textBaseline='top';
-    const msg='WASD · E: reden · I: Menü · B: Brille · F: Lampe · R: Rad';
+    const msg = touchUI ? 'Links laufen · E: ansprechen · Menü oben rechts'
+                        : 'WASD · E: reden · I: Menü · B: Brille · F: Lampe · R: Rad';
     const w=ctx.measureText(msg).width;
     ctx.fillStyle='rgba(30,25,40,0.6)'; ctx.fillRect(GAME_W/2-w/2-5,GAME_H-17,w+10,13);
     ctx.fillStyle='#fdf3dc'; ctx.fillText(msg,GAME_W/2-w/2,GAME_H-14);
@@ -12036,7 +12107,9 @@ canvas.addEventListener('click', e=>{
     const u=uiRegions[i];
     if(mx>=u.x && mx<u.x+u.w && my>=u.y && my<u.y+u.h){ u.cb(); return; }
   }
-  if(state.dialog) advanceDialog();
+  if(state.mode==='dj'){ if(djAbbruchGetroffen(mx,my)) escQueued=true; else interactQueued=true; return; }
+  // Steht eine Auswahl da, zählt nur ein Tipp auf eine Antwort – daneben passiert nichts
+  if(state.dialog && !state.dialog.choiceCount) advanceDialog();
 });
 addEventListener('resize', fitCanvas);
 // Rotation des Handys: sofort anpassen und nochmal kurz danach
@@ -12085,9 +12158,16 @@ canvas.addEventListener('touchstart', e=>{
   tonFreigeben();
   for(const t of e.changedTouches){
     const p=touchPos(t);
+    // Beim Auflegen zählt jeder Tipp als Takt – außer auf "Aufhören"
+    if(state.mode==='dj'){
+      if(djAbbruchGetroffen(p.x,p.y)) escQueued=true; else interactQueued=true;
+      e.preventDefault();
+      continue;
+    }
     // Interaktions-Button gedrückt? Wirkt wie ein Druck auf die E-Taste.
     if(state.mode==='game' && !state.menu && Math.hypot(p.x-BTN_A.x, p.y-BTN_A.y) < BTN_A.r+6){
-      interactQueued=true;
+      // Bei einer Auswahl zählt am Handy nur der Tipp auf die Antwort selbst
+      if(!(state.dialog && state.dialog.choiceCount)) interactQueued=true;
       e.preventDefault();
       continue;
     }
