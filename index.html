@@ -58,7 +58,9 @@ const CFG = {
   ENERGY_DRAIN_MOVE: 0.7,    // Energieverlust pro Sekunde beim Laufen
   APPLE_ENERGY: 15,
   MUESLI_ENERGY: 25,
-  PLAYER_SPEED: 70,          // Pixel pro Sekunde
+  // Lauftempo in Pixeln pro Sekunde (96 = 6 Kacheln). Zum Vergleichen (Test 2):
+  // ...?tempo=langsam | mittel | schnell an die Adresse hängen (4,3 / 6 / 7,5 Kacheln)
+  PLAYER_SPEED: ({ langsam:70, mittel:96, schnell:120 })[(/[?&]tempo=(\w+)/.exec(location.search)||[])[1]] || 96,
   KACHEL_BEWEGUNG: true,     // wie Pokémon: Kachel für Kachel, nur vier Richtungen (false = freies Laufen wie vorher)
   TYPE_SPEED: 45,            // Buchstaben pro Sekunde im Dialog
   ASH_CAPACITY: 10,          // Fassungsvermögen Taschenascher
@@ -72,7 +74,7 @@ const CFG = {
   TRIP_WAVE_AMP: 3,          // Stärke der Wellen-Verzerrung in Pixeln
   TRIP_HUE_DEG: 50,          // maximale Farbverschiebung in Grad
   TRIP_ANIMAL_LIFE: 14,      // wie lange ein Trip-Tier bleibt (Sekunden)
-  BIKE_SPEED_FACTOR: 2.1,    // wie viel schneller man mit dem Rad ist
+  BIKE_SPEED: 160,           // Tempo mit dem Rad (10 Kacheln pro Sekunde), unabhängig vom Lauftempo
   NIGHT_DARK: 0.88           // wie finster die Nacht dort ist, wo kein Licht hinfällt
 };
 
@@ -2422,9 +2424,8 @@ function kachelRichtung(){
      Pixel verteilen sich dabei gleichmäßig statt zufällig. */
 const BEWEGUNGS_TICK = 1/60;
 function schrittTicks(){
-  const spd = CFG.PLAYER_SPEED * (state.energy<20 ? 0.6 : 1)
-            * (1 - (1-CFG.HIGH_SPEED_FACTOR)*highFactor())
-            * (state.onBike ? CFG.BIKE_SPEED_FACTOR : 1);
+  const spd = (state.onBike ? CFG.BIKE_SPEED : CFG.PLAYER_SPEED)
+            * (1 - (1-CFG.HIGH_SPEED_FACTOR)*highFactor());
   const roh = TILE/spd/BEWEGUNGS_TICK;
   // Auf eine Tickzahl runden, bei der sich 16 Pixel gleichmäßig verteilen
   // (z.B. 24 Ticks = immer "1,0,1"-Muster). Krumme Zahlen wie 23 erzeugen
@@ -2495,9 +2496,8 @@ function playerUpdate(dt){
     const len=Math.hypot(dx,dy); dx/=len; dy/=len;
     if(dx<0) player.facing='left'; else if(dx>0) player.facing='right';
     else if(dy<0) player.facing='up'; else player.facing='down';
-    let spd = CFG.PLAYER_SPEED * (state.energy<20 ? 0.6 : 1)
-            * (1 - (1-CFG.HIGH_SPEED_FACTOR)*highFactor())    // High: sanft rein und raus
-            * (state.onBike ? CFG.BIKE_SPEED_FACTOR : 1);     // Rad: deutlich flotter
+    let spd = (state.onBike ? CFG.BIKE_SPEED : CFG.PLAYER_SPEED)
+            * (1 - (1-CFG.HIGH_SPEED_FACTOR)*highFactor());    // High: sanft rein und raus
     moveEntity(player, dx*spd*dt, dy*spd*dt, false);
     player.animT += dt;
     player.frame = Math.floor(player.animT*7)%4;
@@ -5097,7 +5097,7 @@ const ITEMS = {
   milch:   { name:'Hafermilch',   desc:'Zwei Kartons aus dem Kühlwagen. Für den Café-Van.', actions:[] },
   wood:    { name:'Bretter',      desc:'Ein Armvoll Bühnenbretter. Schwer. Kein Radfahren damit.', actions:[] },
   band:    { name:'Bändchen',     desc:'Crew-Bändchen fürs Handgelenk. Öffnet den Backstage-Bereich.', actions:[] },
-  tools:   { name:'Werkzeugkiste', desc:'Schwer. Klappert. Gehört Momo.', actions:[] },
+  tools:   { name:'Werkzeugkiste', desc:'Schwer. Klappert. Gehört Vera.', actions:[] },
   lamp:    { name:'Taschenlampe',  desc:'Leuchtet dahin, wo du hinschaust. Mit F an und aus.', actions:['toggle'] },
   tape:    { name:'Panzertape',   desc:'Repariert angeblich alles. Und diesmal stimmt das sogar.', actions:[] },
   cutter:  { name:'Cuttermesser', desc:'Schneidet Absperrbänder und Kabelbinder auf.', actions:[] },
@@ -5369,7 +5369,7 @@ const REMPEL = {
   SEITE: 0.7,        // wie oft ausgewichen statt gemeckert wird
   COOLDOWN: 3.0,     // Sekunden, bis dieselbe Person wieder reagiert
   SCHRITT: 16,       // eine volle Kachel zur Seite (vorher 9px – da stand sie danach noch halb im Weg)
-  TEMPO: 130,        // deutlich schneller als der Spieler, damit sie VOR ihm aus dem Weg ist
+  TEMPO: 180,        // deutlich schneller als der Spieler, damit sie VOR ihm aus dem Weg ist
   PAUSE: 0.8,        // danach kurz stehen bleiben, statt sofort zurück in den Weg zu laufen
   SOZIAL: 4
 };
@@ -6276,8 +6276,16 @@ function statusUpdate(dt){
   state.energy = clamp(state.energy - (player.moving?CFG.ENERGY_DRAIN_MOVE:CFG.ENERGY_DRAIN_IDLE)*dt, 0, 100);
   if(state.energy<20 && !state.flags.lowEnergyWarned){
     state.flags.lowEnergyWarned = true;
-    toast('Du bist ziemlich erschöpft... iss etwas! (Menü: Tasche)');
+    toast('Du bist müde. Ein Apfel oder eine Mütze Schlaf täte gut.');
   }
+  // Müdigkeit bremst nicht mehr – man sieht sie nur: die Figur gähnt ab und zu
+  if(state.energy<20){
+    state.gaehnT = (state.gaehnT ?? 3) - dt;
+    if(state.gaehnT<=0){
+      state.gaehnT = 18 + Math.random()*10;
+      if(!(player.textBubble && player.textBubble.t>0)) player.textBubble = { text:'*gähn*', t:1.8 };
+    }
+  } else state.gaehnT = 3;
   if(state.energy>=25) state.flags.lowEnergyWarned = false;
   const regen = state.smoke.phase==='smoking' ? 2 : (player.moving ? 0 : 0.4);
   state.social = clamp(state.social + regen*dt, 0, 100);
@@ -6549,6 +6557,7 @@ function goNext(ref){
 }
 function advanceDialog(){
   const d=state.dialog; if(!d) return;
+  if(state.time < (state.tippSperre||0)) return;
   if(d.inputActive) return;                        // erst Namen eintippen
   toneImpuls(680, {dauer:0.04, vol:0.03, typ:'square'});
   const full=nodeText(d.node);
@@ -6597,7 +6606,7 @@ DIALOGS.qWho = { who:'harvey',
   text:'Ich bin Harvey! Und du bist hier auf dem Campingplatz des Festivals. Heute ist Dienstag, kurz nach 14 Uhr. Der Aufbau läuft gerade erst an.',
   onEnter(){ state.flags.askedWho=true; }, next:'qhub' };
 DIALOGS.qGlasses = { who:'harvey',
-  text:"Ho ho... 'aufgegabelt' trifft es ganz gut. Gestern Abend haben wir dich völlig durch den Wind am Wegesrand gefunden und mit ins Camp genommen. Du hast die ganze Zeit einen Namen vor dich hin gemurmelt... 'Stella'? So ähnlich jedenfalls.",
+  text:"Ho ho... 'aufgegabelt' trifft es ganz gut. Heute früh, es war noch dunkel, haben wir dich völlig durch den Wind am Wegesrand gefunden und mit ins Camp genommen. Du hast die ganze Zeit einen Namen vor dich hin gemurmelt... 'Stella'? So ähnlich jedenfalls.",
   onEnter(){ state.flags.askedGlasses=true; }, next:'qhub' };
 DIALOGS.stellaLead = { who:'harvey', text:"Ach ja, dieser Name... 'Stella'. Sagt dir das etwas?", choices:[
   { t:'Stella!!!', next:'stellaYes' },
@@ -9796,12 +9805,32 @@ function fireTalk(o){
 }
 // Packt alles Wichtige in ein Objekt und legt es im gewählten Slot ab.
 // Der gewählte Slot wird dabei zum aktiven Slot.
-function saveGame(slot){
+/* Automatisch speichern: alle 15 Sekunden, nach jedem Ortswechsel und wenn
+   der Browser in den Hintergrund geht. Nur in ruhigen Momenten – mitten in
+   einem Gespräch oder einer Zombie-Runde könnte der Stand sonst halb fertig
+   sein. Das Lagerfeuer bleibt zum bewussten Speichern. */
+const AUTOSPEICHERN_SEK = 15;
+let autoT = 0;
+function darfAutospeichern(){
+  return !!state.slot && state.mode==='game' && state.flags.introDone && !state.cutscene
+      && !state.dialog && !state.zombie && !state.bauModus && state.fadeDir===0 && !spielerStehtAn();
+}
+function autospeichern(){ autoT = 0; if(darfAutospeichern()) saveGame(state.slot, true); }
+function autospeichernUpdate(dt){
+  autoT += dt;
+  if(state.scene !== autospeichernUpdate.ort && darfAutospeichern()){ autospeichernUpdate.ort = state.scene; autospeichern(); }
+  else if(autoT >= AUTOSPEICHERN_SEK) autospeichern();
+}
+addEventListener('pagehide', autospeichern);
+document.addEventListener('visibilitychange', ()=>{ if(document.hidden) autospeichern(); });
+function saveGame(slot, still){
+  // Mitten im Schritt zählt schon die Kachel, auf die man gerade geht
+  const ort = player.schritt ? { x:player.schritt.zuX, y:player.schritt.zuY } : player;
   const data = {
     v:1,
     playerName: state.playerName,
     creation: { skin:creation.skin, hair:creation.hair, outfit:creation.outfit },
-    player: { x:Math.round(player.x), y:Math.round(player.y), facing:player.facing },
+    player: { x:Math.round(ort.x), y:Math.round(ort.y), facing:player.facing },
     inv: state.inv,
     wearingGlasses: state.wearingGlasses,
     ashtray: state.ashtray,
@@ -9833,9 +9862,10 @@ function saveGame(slot){
   try {
     speicherSchreiben(slotKey(slot), JSON.stringify(data));
     state.slot = slot;
-    toast('In Slot '+slot+' gespeichert!');
+    if(!still) toast('In Slot '+slot+' gespeichert!');
   } catch(err) {
-    toast('Speichern fehlgeschlagen – der Browser erlaubt hier kein localStorage.');
+    if(!still || !saveGame.gewarnt) toast('Speichern klappt in diesem Browser leider nicht.');
+    saveGame.gewarnt = true;
   }
 }
 // Neues Spiel in einem bestimmten Slot beginnen (überschreibt erst beim ersten Speichern)
@@ -9860,6 +9890,7 @@ function loadGame(s){
       creation.hair   = clamp(s.creation.hair|0,   0, HAIRS.length-1);
       creation.outfit = clamp(s.creation.outfit|0, 0, OUTFITS.length-1);
     }
+    player.schritt = null; player.moving = false;
     player.x = s.player.x; player.y = s.player.y;
     player.facing = s.player.facing || 'down';
     player.pal = playerPal();
@@ -10937,8 +10968,8 @@ function drawTitle(){
     } else if(s){
       ctx.fillText('Slot '+n+' – '+(s.playerName||'???'), ix+8, y+6);
       ctx.font='8px monospace'; ctx.fillStyle='#7a6a50';
-      const done = s.journal && s.journal.missions && s.journal.missions[0] && s.journal.missions[0].done;
-      ctx.fillText(done ? 'Prototyp durchgespielt' : 'Unterwegs auf dem Campingplatz', ix+8, y+20);
+      const tag = Math.max(1, s.clock?.day ?? 1), min = s.clock?.min ?? 840;
+      ctx.fillText('Tag '+tag+' · '+WOCHENTAGE[(tag-1)%7]+', '+Math.floor(min/60)+':'+String(min%60).padStart(2,'0'), ix+8, y+20);
       button(ix+iw-8-b2W*2-6, bY, b2W, bH, 'Laden', ((k)=>()=>loadSlot(k))(n));
       button(ix+iw-8-b2W,     bY, b2W, bH, 'Neu',   ((k)=>()=>{ bestaetigeUeberschreiben=k; })(n));
     } else {
@@ -11557,6 +11588,8 @@ function beendeDjSession(){
   }
   state.mode = 'game';
   state.dj = null;
+  // Wer noch im Takt tippt, soll das Ergebnis nicht aus Versehen wegtippen
+  state.tippSperre = state.time + 0.9;
   startDialog(lin([{ who:'sys', name:'', text: text+' ('+d.treffer.perfekt+'x perfekt, '+d.treffer.gut+'x gut, '+d.treffer.verpasst+'x verpasst)' }]), {breakable:true});
 }
 // Knopf zum Aufhören: groß genug für den Daumen, unten in der Mitte
@@ -11706,6 +11739,7 @@ function update(dt){
     if(state.zeitSprung.t<=0) state.zeitSprung = null;
   }
   if(state.excuseCool>0) state.excuseCool -= dt;
+  autospeichernUpdate(dt);
   highUpdate(dt);      // läuft an jedem Ort ab, nicht nur auf dem Campingplatz
   // Im Zelt läuft nur das Nötige: laufen, Gegenstände, Statuswerte
   if(state.scene==='tent'){
